@@ -12,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: Checkout repository
@@ -25,3 +28,65 @@ jobs:
 
       - name: Compile cv
         uses: ./.github/actions/compile
+
+      - name: Post preview comment on PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          MAX_BYTES=5242880
+          FILE_BYTES=$(stat -f%z harry-randazzo-cv.png)
+          echo "PNG size: $FILE_BYTES bytes"
+          if [ "$FILE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "ERROR: PNG is ${FILE_BYTES} bytes, exceeds ${MAX_BYTES} byte limit — aborting upload."
+            exit 1
+          fi
+
+          UPLOAD_RESPONSE=$(curl -s -X POST \
+            -H "Authorization: token $GH_TOKEN" \
+            -H "Content-Type: image/png" \
+            --data-binary @harry-randazzo-cv.png \
+            "https://uploads.github.com/repos/$REPO/issues/$PR_NUMBER/assets?name=harry-randazzo-cv.png")
+
+          IMAGE_URL=$(echo "$UPLOAD_RESPONSE" | jq -r '.url')
+
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          COMMIT_URL="https://github.com/$REPO/commit/$COMMIT_SHA"
+
+          BODY="### CV Preview — [\`$SHORT_SHA\`]($COMMIT_URL)
+
+          ![CV Preview]($IMAGE_URL)"
+
+          MARKER="<!-- cv-preview-comment -->"
+          BODY_WITH_MARKER="$MARKER
+          $BODY"
+
+          gh api graphql -f query='
+            query($owner: String!, $repo: String!, $pr: Int!) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $pr) {
+                  comments(first: 100) {
+                    nodes { id body }
+                  }
+                }
+              }
+            }' \
+            -f owner="${REPO%%/*}" \
+            -f repo="${REPO##*/}" \
+            -F pr=$PR_NUMBER \
+            --jq '.data.repository.pullRequest.comments.nodes[] | select(.body | startswith("<!-- cv-preview-comment -->")) | .id' \
+          | while read -r COMMENT_ID; do
+              gh api graphql -f query='
+                mutation($id: ID!) {
+                  minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) {
+                    minimizedComment { isMinimized }
+                  }
+                }' \
+                -f id="$COMMENT_ID"
+            done
+
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY_WITH_MARKER"
