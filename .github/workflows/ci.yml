@@ -14,7 +14,6 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: read
-      pull-requests: write
 
     steps:
       - name: Checkout repository
@@ -29,67 +28,31 @@ jobs:
       - name: Compile cv
         uses: ./.github/actions/compile
 
-      - name: Post preview comment on PR
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          REPO: ${{ github.repository }}
+      - name: Assert single page
         shell: bash
         run: |
-          MAX_BYTES=5242880
-          FILE_BYTES=$(stat -f%z harry-randazzo-cv.png)
-          echo "PNG size: $FILE_BYTES bytes"
-          if [ "$FILE_BYTES" -gt "$MAX_BYTES" ]; then
-            echo "ERROR: PNG is ${FILE_BYTES} bytes, exceeds ${MAX_BYTES} byte limit — aborting upload."
+          PAGES=$(pdfinfo harry-randazzo-cv.pdf | awk '/^Pages:/ {print $2}')
+          echo "PDF page count: $PAGES"
+          if [ "$PAGES" != "1" ]; then
+            echo "::error::CV must be a single page, got $PAGES pages."
             exit 1
           fi
 
-          REPO_ID=$(gh api repos/$REPO --jq .id)
+      - name: ATS text extraction check
+        shell: bash
+        run: |
+          TEXT=$(pdftotext harry-randazzo-cv.pdf -)
+          if [ "${RUNNER_DEBUG:-0}" = "1" ]; then
+            echo "$TEXT"
+          fi
+          for term in "Harry" "Randazzo" "Experience" "Education" "Projects" "Skills"; do
+            if ! echo "$TEXT" | grep -q "$term"; then
+              echo "::error::ATS text extraction missing expected term: $term"
+              exit 1
+            fi
+          done
 
-          UPLOAD_RESPONSE=$(curl -s -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/json" \
-            -H "Content-Type: image/png" \
-            --data-binary @harry-randazzo-cv.png \
-            "https://uploads.github.com/user-attachments/assets?name=harry-randazzo-cv.png&content_type=image/png&repository_id=$REPO_ID")
-
-          IMAGE_URL=$(echo "$UPLOAD_RESPONSE" | jq -r '.url')
-
-          SHORT_SHA="${COMMIT_SHA:0:7}"
-          COMMIT_URL="https://github.com/$REPO/commit/$COMMIT_SHA"
-
-          BODY="### CV Preview — [\`$SHORT_SHA\`]($COMMIT_URL)
-
-          ![CV Preview]($IMAGE_URL)"
-
-          MARKER="<!-- cv-preview-comment -->"
-          BODY_WITH_MARKER="$MARKER
-          $BODY"
-
-          gh api graphql -f query='
-            query($owner: String!, $repo: String!, $pr: Int!) {
-              repository(owner: $owner, name: $repo) {
-                pullRequest(number: $pr) {
-                  comments(first: 100) {
-                    nodes { id body }
-                  }
-                }
-              }
-            }' \
-            -f owner="${REPO%%/*}" \
-            -f repo="${REPO##*/}" \
-            -F pr=$PR_NUMBER \
-            --jq '.data.repository.pullRequest.comments.nodes[] | select(.body | startswith("<!-- cv-preview-comment -->")) | .id' \
-          | while read -r COMMENT_ID; do
-              gh api graphql -f query='
-                mutation($id: ID!) {
-                  minimizeComment(input: {subjectId: $id, classifier: OUTDATED}) {
-                    minimizedComment { isMinimized }
-                  }
-                }' \
-                -f id="$COMMENT_ID"
-            done
-
-          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY_WITH_MARKER"
+      - name: Check links
+        shell: bash
+        run: |
+          lychee --no-progress --max-retries 2 --retry-wait-time 2 --exclude '^https://github\.com/Noxsios/cv/tree/' cv.typ README.md

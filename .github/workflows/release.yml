@@ -36,11 +36,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v6.0.0
 
+      - name: Stage Pages artifact
+        shell: bash
+        run: |
+          mkdir -p _site
+          cp index.html harry-randazzo-cv.pdf harry-randazzo-cv.png _site/
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5.0.0
         with:
-          # Upload entire repository
-          path: "."
+          path: "_site"
 
       - name: Deploy to GitHub Pages
         id: deployment

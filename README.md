@@ -18,10 +18,10 @@ git clone https://github.com/noxsios/cv.git
 cd cv
 ```
 
-3. Install [`typst`](https://github.com/typst/typst) (PT Sans font optional):
+3. Install dependencies ([`typst`](https://github.com/typst/typst), `Source Sans 3` font, and CI check tools) via Homebrew:
 
 ```bash
-brew install typst
+brew bundle install
 ```
 
 4. Compile the cv:

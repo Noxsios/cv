@@ -4,10 +4,10 @@ description: Downloads and installs dependencies
 runs:
   using: composite
   steps:
-    - name: Brew Install
+    - name: Brew Bundle Install
       shell: bash
       run: |
-        brew install typst font-source-sans-3
+        brew bundle install --no-upgrade
 
         typst -V
 
