@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -25,3 +27,32 @@ jobs:
 
       - name: Compile cv
         uses: ./.github/actions/compile
+
+      - name: Assert single page
+        shell: bash
+        run: |
+          PAGES=$(pdfinfo harry-randazzo-cv.pdf | awk '/^Pages:/ {print $2}')
+          echo "PDF page count: $PAGES"
+          if [ "$PAGES" != "1" ]; then
+            echo "::error::CV must be a single page, got $PAGES pages."
+            exit 1
+          fi
+
+      - name: ATS text extraction check
+        shell: bash
+        run: |
+          TEXT=$(pdftotext harry-randazzo-cv.pdf -)
+          if [ "${RUNNER_DEBUG:-0}" = "1" ]; then
+            echo "$TEXT"
+          fi
+          for term in "Harry" "Randazzo" "Experience" "Education" "Projects" "Skills"; do
+            if ! echo "$TEXT" | grep -q "$term"; then
+              echo "::error::ATS text extraction missing expected term: $term"
+              exit 1
+            fi
+          done
+
+      - name: Check links
+        shell: bash
+        run: |
+          lychee --no-progress --max-retries 2 --retry-wait-time 2 --exclude '^https://github\.com/Noxsios/cv/tree/' cv.typ README.md

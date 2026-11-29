@@ -4,12 +4,11 @@ description: Downloads and installs dependencies
 runs:
   using: composite
   steps:
-    - name: Brew Install
+    - name: Brew Bundle Install
       shell: bash
       run: |
-        brew update
-        brew install typst font-pt-sans
+        brew bundle install --no-upgrade
 
         typst -V
 
-        typst fonts | grep "PT Sans"
+        typst fonts | grep "Source Sans 3"

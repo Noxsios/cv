@@ -2,3 +2,4 @@
 *.zip
 .cache
 *.png
+_site/
