@@ -46,11 +46,14 @@ jobs:
             exit 1
           fi
 
+          REPO_ID=$(gh api repos/$REPO --jq .id)
+
           UPLOAD_RESPONSE=$(curl -s -X POST \
-            -H "Authorization: token $GH_TOKEN" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/json" \
             -H "Content-Type: image/png" \
             --data-binary @harry-randazzo-cv.png \
-            "https://uploads.github.com/repos/$REPO/issues/$PR_NUMBER/assets?name=harry-randazzo-cv.png")
+            "https://uploads.github.com/user-attachments/assets?name=harry-randazzo-cv.png&content_type=image/png&repository_id=$REPO_ID")
 
           IMAGE_URL=$(echo "$UPLOAD_RESPONSE" | jq -r '.url')
 
