@@ -117,7 +117,7 @@ header: quad(
 ),
 events: (
   [Wrote a Python command-line interface (CLI) for the automation of product releases and release notes generation, greatly expediting the release process on a bi-weekly basis.],
-  [Built a #link("https://docs-bigbang.dso.mil")[documentation compiler]; assembles the documentation for Big Bang and its packages (20+) into a single, versioned, searchable and clean site.]
+  [Built a documentation compiler; assembles the documentation for Big Bang and its packages (20+) into a single, versioned, searchable and clean site.]
 ))
 
 #entry(
